@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECAM-PCR Registration Kiosk</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .big { font-size: 22px; text-align: center; }
+  #scan { font-size: 22px; text-align: center; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<main class="wrap" style="margin-top:12vh">
+  <div class="card center">
+    <h1 class="big">ECAM-PCR EXPO 2K26<br>Scan the exhibition barcode</h1>
+    <p class="sub">For counters with a USB (keyboard-wedge) barcode scanner. The scanned code opens the registration form.</p>
+    <input id="scan" autocomplete="off" autofocus placeholder="Waiting for scan…">
+  </div>
+</main>
+<script>
+  const input = document.getElementById('scan');
+  // Keep focus on the field so the scanner's keystrokes always land here.
+  setInterval(() => { if (document.activeElement !== input) input.focus(); }, 1000);
+  input.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const v = input.value.trim();
+    input.value = '';
+    if (!v) return;
+    let target;
+    try {
+      const u = new URL(v);
+      // Only follow links that point at this site's registration form.
+      target = u.origin === location.origin ? u.href : null;
+    } catch (_) { /* not a URL */ }
+    if (!target) target = 'register.html?code=' + encodeURIComponent(v);
+    location.href = target;
+  });
+</script>
+</body>
+</html>

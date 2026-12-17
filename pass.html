@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your Visitor Pass</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="brand">
+  <img id="logoL" alt="">
+  <div class="center">
+    <div class="t1" id="evTitle"></div>
+    <div class="t2" id="evSub"></div>
+    <div class="t3" id="evDate"></div>
+  </div>
+  <img id="logoR" alt="">
+</header>
+<main class="wrap">
+  <section class="card center" id="loading">Loading your pass…</section>
+  <section class="card hidden" id="pass">
+    <div class="passid" id="passId"></div>
+    <div class="qr" id="qr"></div>
+    <div class="meta" id="meta"></div>
+    <div class="stack" style="margin-top:18px">
+      <button class="btn" id="download">Download Pass (PDF)</button>
+    </div>
+    <p class="hint center" id="venue" style="margin-top:14px"></p>
+  </section>
+  <div class="alert bad hidden" id="error"></div>
+</main>
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="common.js"></script>
+<script src="badge.js"></script>
+<script>
+(async function () {
+  const { CFG, api, esc, eventLine, qrSvg, param } = App;
+  const $ = id => document.getElementById(id);
+  const ev = eventLine();
+  $('evTitle').textContent = CFG.EVENT.title;
+  $('evSub').textContent = CFG.EVENT.subtitle;
+  $('evDate').textContent = ev.date;
+  [['logoL', CFG.LOGOS.left], ['logoR', CFG.LOGOS.right]].forEach(([id, src]) => {
+    const img = $(id);
+    img.onerror = () => img.classList.add('missing');
+    if (src) img.src = src; else img.classList.add('missing');
+    if (CFG.LOGOS.rotate) img.style.transform = 'rotate(' + CFG.LOGOS.rotate + 'deg)';
+  });
+
+  try {
+    const r = await api('pass', { id: param('id'), t: param('t') });
+    const rec = r.record;
+    $('loading').classList.add('hidden');
+    $('pass').classList.remove('hidden');
+    $('passId').textContent = rec.passId;
+    $('qr').innerHTML = qrSvg(rec.passId, 6);
+    $('meta').innerHTML = [['Name', rec.fullName], ['Company', rec.company], ['Designation', rec.designation]]
+      .map(([k, v]) => '<div><span>' + k + '</span><span>' + esc(v) + '</span></div>').join('');
+    $('venue').textContent = ev.date + ' · ' + ev.venue;
+    $('download').onclick = async () => (await Badge.makePdf([rec])).save(rec.passId + '.pdf');
+  } catch (err) {
+    $('loading').classList.add('hidden');
+    $('error').textContent = err.message;
+    $('error').classList.remove('hidden');
+  }
+})();
+</script>
+</body>
+</html>

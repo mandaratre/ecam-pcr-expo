@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Counter Desk – Badge Print Queue</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  body { background: #eef1f6; }
+  .top { background: var(--blue); color: #fff; padding: 12px 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .top b { font-size: 18px; }
+  .top .stats { font-size: 13px; opacity: .9; }
+  .top .spacer { flex: 1; }
+  .top a { color: #fff; font-size: 13px; cursor: pointer; }
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px 18px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  .bar input[type=search] { width: 320px; max-width: 100%; padding: 10px; font-size: 15px; }
+  .bar select { width: auto; padding: 10px; font-size: 15px; }
+  .bar .btn { padding: 10px 14px; font-size: 14px; }
+  .bar label { margin: 0; font-weight: 500; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .bar label input { width: auto; }
+  .tablewrap { padding: 0 18px 40px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: #fff; margin-top: 12px; font-size: 14px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  th { background: #f7f8fb; font-size: 12px; text-transform: uppercase; color: var(--muted); position: sticky; top: 63px; }
+  tr.sel td { background: #fff8dc; }
+  td input[type=checkbox], th input[type=checkbox] { width: 18px; height: 18px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .s-Pending, .s-Queued { background: #fff3cd; color: #8a6100; }
+  .s-Printed, .s-Sent { background: #e3f4e8; color: var(--ok); }
+  .s-Reprinted { background: #e3ecfb; color: var(--blue); }
+  .s-Failed { background: #fdecea; color: var(--bad); }
+  .act { display: flex; gap: 6px; }
+  .act button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 8px; cursor: pointer; font-size: 12px; }
+  .act button.wa { border-color: #1fa855; color: #1a8a47; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .small { font-size: 12px; color: var(--muted); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 10; }
+  #login { max-width: 380px; margin: 14vh auto; }
+</style>
+</head>
+<body>
+
+<section class="card hidden" id="login">
+  <h1>ECAM-PCR Counter Desk</h1>
+  <p class="sub">Enter the desk access key.</p>
+  <form id="loginForm">
+    <input id="key" type="password" autocomplete="current-password" placeholder="Access key" required>
+    <button class="btn block" type="submit" id="loginBtn">Sign in</button>
+    <div class="alert bad hidden" id="loginErr"></div>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <div class="top">
+    <b>ECAM-PCR Badge Print Queue</b>
+    <span class="stats" id="stats"></span>
+    <span class="spacer"></span>
+    <span class="small" style="color:#cfe0ff" id="updated"></span>
+    <a id="logout">Log out</a>
+  </div>
+  <div class="bar">
+    <input type="search" id="q" placeholder="Search name / company / Pass ID — or scan pass QR" autofocus>
+    <select id="filter">
+      <option value="all">All</option>
+      <option value="pending" selected>Pending print</option>
+      <option value="printed">Printed</option>
+      <option value="emailFailed">Email failed</option>
+      <option value="waPending">WhatsApp not sent</option>
+    </select>
+    <button class="btn" id="printSel" disabled>Print selected (0)</button>
+    <button class="btn light" id="retrySel" disabled>Retry email</button>
+    <button class="btn light" id="refresh">Refresh</button>
+    <label><input type="checkbox" id="auto" checked> Auto-refresh</label>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="selAll" title="Select all shown"></th>
+          <th>Pass ID</th><th>Name</th><th>Company</th><th>Designation</th><th>Mobile</th>
+          <th>Registered</th><th>Print</th><th>Email</th><th>WhatsApp</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="small center hidden" id="empty" style="padding:30px">No registrations match.</p>
+  </div>
+</div>
+<div id="toast" class="hidden"></div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="common.js"></script>
+<script src="badge.js"></script>
+<script>
+(function () {
+  const { api, esc, whatsappText, whatsappLink } = App;
+  const $ = id => document.getElementById(id);
+  let key = sessionStorage.getItem('deskKey') || '';
+  let records = [];
+  const selected = new Set();
+  let timer = null;
+
+  function toast(msg, ms) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(t._h);
+    t._h = setTimeout(() => t.classList.add('hidden'), ms || 3000);
+  }
+
+  // ---------- auth ----------
+  async function showApp() {
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    await load();
+    scheduleRefresh();
+  }
+
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('loginBtn').disabled = true;
+    $('loginErr').classList.add('hidden');
+    try {
+      await api('login', { key: $('key').value.trim() });
+      key = $('key').value.trim();
+      sessionStorage.setItem('deskKey', key);
+      showApp();
+    } catch (err) {
+      $('loginErr').textContent = err.message;
+      $('loginErr').classList.remove('hidden');
+    } finally {
+      $('loginBtn').disabled = false;
+    }
+  });
+
+  $('logout').onclick = () => { sessionStorage.removeItem('deskKey'); location.reload(); };
+
+  // ---------- data ----------
+  async function load() {
+    try {
+      const r = await api('list', { key });
+      records = r.records.slice().reverse(); // newest first
+      $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      render();
+    } catch (err) {
+      if (/access key/i.test(err.message)) { sessionStorage.removeItem('deskKey'); location.reload(); return; }
+      toast('Refresh failed: ' + err.message, 5000);
+    }
+  }
+
+  function scheduleRefresh() {
+    clearInterval(timer);
+    if ($('auto').checked) timer = setInterval(load, 20000);
+  }
+  $('auto').onchange = scheduleRefresh;
+  $('refresh').onclick = load;
+
+  function visible() {
+    const q = $('q').value.trim().toLowerCase();
+    const f = $('filter').value;
+    return records.filter(r => {
+      if (f === 'pending' && r.printStatus !== 'Pending') return false;
+      if (f === 'printed' && r.printStatus === 'Pending') return false;
+      if (f === 'emailFailed' && r.emailStatus !== 'Failed') return false;
+      if (f === 'waPending' && r.whatsappStatus === 'Sent') return false;
+      if (!q) return true;
+      return (r.passId + ' ' + r.fullName + ' ' + r.company + ' ' + r.phone + ' ' + r.email).toLowerCase().includes(q);
+    });
+  }
+
+  const pill = s => '<span class="pill s-' + esc(s) + '">' + esc(s) + '</span>';
+
+  function render() {
+    const list = visible();
+    const pending = records.filter(r => r.printStatus === 'Pending').length;
+    $('stats').textContent = records.length + ' registered · ' + pending + ' pending print';
+    $('rows').innerHTML = list.map(r => {
+      const sel = selected.has(r.passId);
+      return '<tr class="' + (sel ? 'sel' : '') + '" data-id="' + esc(r.passId) + '">' +
+        '<td><input type="checkbox" class="pick"' + (sel ? ' checked' : '') + '></td>' +
+        '<td class="mono">' + esc(r.passId) + '</td>' +
+        '<td><b>' + esc(r.fullName) + '</b></td>' +
+        '<td>' + esc(r.company) + '</td>' +
+        '<td>' + esc(r.designation) + '</td>' +
+        '<td class="mono">' + esc(r.phone) + '</td>' +
+        '<td class="small">' + esc(r.timestamp) + '</td>' +
+        '<td>' + pill(r.printStatus) + (r.printCount > 1 ? ' <span class="small">×' + r.printCount + '</span>' : '') + '</td>' +
+        '<td title="' + esc(r.lastError) + '">' + pill(r.emailStatus) + '</td>' +
+        '<td>' + pill(r.whatsappStatus) + '</td>' +
+        '<td class="act"><button class="print1">Print</button><button class="wa">WhatsApp</button></td>' +
+        '</tr>';
+    }).join('');
+    $('empty').classList.toggle('hidden', list.length > 0);
+    $('selAll').checked = list.length > 0 && list.every(r => selected.has(r.passId));
+    updateButtons();
+  }
+
+  function updateButtons() {
+    $('printSel').textContent = 'Print selected (' + selected.size + ')';
+    $('printSel').disabled = selected.size === 0;
+    $('retrySel').disabled = selected.size === 0;
+  }
+
+  $('q').addEventListener('input', render);
+  $('filter').addEventListener('change', render);
+
+  // Scanning a pass QR with a USB scanner types the Pass ID + Enter: select that pass.
+  $('q').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const v = $('q').value.trim().toUpperCase();
+    const hit = records.find(r => r.passId.toUpperCase() === v);
+    if (hit) {
+      $('filter').value = 'all';
+      selected.add(hit.passId);
+      render();
+      toast('Selected ' + hit.passId + ' – ' + hit.fullName);
+    }
+  });
+
+  $('selAll').addEventListener('change', e => {
+    visible().forEach(r => e.target.checked ? selected.add(r.passId) : selected.delete(r.passId));
+    render();
+  });
+
+  $('rows').addEventListener('click', e => {
+    const tr = e.target.closest('tr');
+    if (!tr) return;
+    const id = tr.dataset.id;
+    const rec = records.find(r => r.passId === id);
+    if (e.target.classList.contains('print1')) return printPasses([rec]);
+    if (e.target.classList.contains('wa')) return sendWhatsApp(rec);
+    if (e.target.classList.contains('pick') || e.target.tagName === 'TD') {
+      selected.has(id) ? selected.delete(id) : selected.add(id);
+      render();
+    }
+  });
+
+  // ---------- actions ----------
+  async function printPasses(list) {
+    if (!list.length) return;
+    // Open the window synchronously so the popup blocker allows it.
+    const w = window.open('', '_blank');
+    if (!w) { toast('Allow pop-ups for this page to print.', 5000); return; }
+    w.document.write('<p style="font-family:sans-serif">Preparing ' + list.length + ' badge(s)…</p>');
+    try {
+      const doc = await Badge.makePdf(list);
+      doc.autoPrint();
+      w.location.href = doc.output('bloburl');
+      await api('markPrinted', { key, ids: list.map(r => r.passId) });
+      list.forEach(r => selected.delete(r.passId));
+      toast(list.length + ' badge(s) sent to print');
+      load();
+    } catch (err) {
+      w.close();
+      toast('Print failed: ' + err.message, 6000);
+    }
+  }
+
+  $('printSel').onclick = () => printPasses(records.filter(r => selected.has(r.passId)));
+
+  $('retrySel').onclick = async () => {
+    const ids = [...selected];
+    try {
+      await api('retryEmail', { key, ids });
+      toast('Email re-queued for ' + ids.length + ' visitor(s)');
+      load();
+    } catch (err) { toast(err.message, 5000); }
+  };
+
+  async function sendWhatsApp(rec) {
+    window.open(whatsappLink(rec.phone, whatsappText(rec, rec.passUrl)), '_blank', 'noopener');
+    try {
+      await api('markWhatsApp', { key, ids: [rec.passId] });
+      rec.whatsappStatus = 'Sent';
+      render();
+    } catch (err) { toast(err.message, 5000); }
+  }
+
+  if (key) showApp(); else $('login').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>

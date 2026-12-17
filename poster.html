@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registration QR Poster – ECAM-PCR EXPO 2K26</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #e9edf3; color: #111; }
+  .tools { max-width: 210mm; margin: 14px auto; background: #fff; border-radius: 10px; padding: 14px 16px; font-size: 14px; }
+  .tools h1 { font-size: 17px; margin: 0 0 8px; }
+  .tools label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  .tools input, .tools select { width: 100%; padding: 8px; border: 1px solid #c9d1dc; border-radius: 6px; font-size: 14px; }
+  .tools .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tools button { margin-top: 12px; padding: 10px 18px; border: 0; border-radius: 6px; background: #0B3D91; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .warn { background: #fff3cd; color: #7a5400; border-radius: 6px; padding: 8px 10px; margin-top: 10px; display: none; }
+  .ok { background: #e3f4e8; color: #1d6b35; border-radius: 6px; padding: 8px 10px; margin-top: 10px; display: none; }
+  .hint { color: #667; font-size: 12px; margin-top: 4px; }
+
+  .sheet { width: 210mm; height: 297mm; margin: 0 auto 20px; background: #fff; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
+  .banner { width: 100%; display: block; }
+  .head { display: flex; align-items: center; gap: 8mm; margin-top: 9mm; }
+  .head img { height: 34mm; }
+  .t1 { color: #C8102E; font-weight: 800; font-size: 25mm; line-height: .95; letter-spacing: .5mm; }
+  .t2 { color: #0B3D91; font-weight: 800; font-size: 14mm; line-height: 1.05; }
+  .tag { margin-top: 5mm; font-size: 6mm; color: #333; text-align: center; }
+  .call { margin-top: 8mm; background: #0B3D91; color: #fff; font-weight: 800; font-size: 11mm; padding: 3mm 12mm; border-radius: 4mm; }
+  .qr { margin-top: 7mm; width: 112mm; height: 112mm; border: 1.2mm solid #0B3D91; border-radius: 5mm; padding: 3mm; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .steps { margin-top: 6mm; font-size: 6.2mm; color: #222; text-align: center; line-height: 1.45; }
+  .steps b { color: #C8102E; }
+  .url { margin-top: 3mm; font-size: 3.6mm; color: #555; word-break: break-all; text-align: center; padding: 0 15mm; }
+  .foot { margin-top: auto; width: 100%; background: #F7C948; text-align: center; padding: 5mm 8mm 6mm; }
+  .foot .d { font-weight: 800; font-size: 8mm; color: #111; }
+  .foot .v { font-size: 5.2mm; color: #222; margin-top: 1mm; }
+
+  /* Small sticker size: 4 per A4 */
+  .stickers { width: 210mm; height: 297mm; margin: 0 auto 20px; background: #fff; display: none; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .stk { border: .3mm dashed #aaa; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6mm; text-align: center; }
+  .stk .t1 { font-size: 11mm; } .stk .t2 { font-size: 6.5mm; }
+  .stk .qr { width: 70mm; height: 70mm; margin-top: 4mm; border-width: .8mm; }
+  .stk .call { font-size: 5.5mm; margin-top: 4mm; padding: 1.5mm 6mm; border-radius: 2mm; }
+  .stk .d { font-size: 4mm; margin-top: 3mm; font-weight: 700; }
+
+  body.small .sheet { display: none; }
+  body.small .stickers { display: grid; }
+  @media print {
+    body { background: #fff; }
+    .tools { display: none; }
+    .sheet, .stickers { margin: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="tools">
+  <h1>Registration QR poster</h1>
+  <div>Print this and stick it at the entrance. Visitors scan it with their phone camera and the registration form opens.</div>
+  <label for="url">Registration form link (the QR opens this)</label>
+  <input id="url">
+  <div class="hint">Filled in automatically. It must be the public GitHub link (https://….github.io/…/register.html), not 127.0.0.1.</div>
+  <div class="row">
+    <div>
+      <label for="src">Where will this QR be stuck? (optional)</label>
+      <input id="src" placeholder="e.g. GATE1, LOBBY, DESK2">
+      <div class="hint">Saved in the Sheet's Barcode_Source column, so you can see which QR people used.</div>
+    </div>
+    <div>
+      <label for="layout">Size</label>
+      <select id="layout">
+        <option value="big">1 big poster per A4 page</option>
+        <option value="small">4 small stickers per A4 page</option>
+      </select>
+    </div>
+  </div>
+  <div class="warn" id="warn"></div>
+  <div class="ok" id="okmsg"></div>
+  <button id="print">Print</button>
+  <div class="hint">Print settings: Paper A4, Margins None, Scale 100%, tick "Background graphics".</div>
+</div>
+
+<div class="sheet">
+  <img class="banner" id="banner" alt="">
+  <div class="head">
+    <img id="logo" alt="">
+    <div><div class="t1" id="t1"></div><div class="t2" id="t2"></div></div>
+  </div>
+  <div class="tag" id="tag"></div>
+  <div class="call">SCAN TO REGISTER</div>
+  <div class="qr" id="qr"></div>
+  <div class="steps">Open your <b>phone camera</b> → point at the QR → tap the link<br>Fill the form → get your <b>visitor pass</b> instantly</div>
+  <div class="url" id="urlText"></div>
+  <div class="foot"><div class="d" id="date"></div><div class="v" id="venue"></div></div>
+</div>
+
+<div class="stickers" id="stickers"></div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const { CFG, esc, eventLine, qrSvg, param } = App;
+  const $ = id => document.getElementById(id);
+  const ev = eventLine();
+
+  const base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '') + 'register.html';
+  $('url').value = param('url') || base;
+  $('src').value = param('code');
+
+  if (CFG.LOGOS.orgBanner) $('banner').src = CFG.LOGOS.orgBanner; else $('banner').remove();
+  if (CFG.LOGOS.left) $('logo').src = CFG.LOGOS.left; else $('logo').remove();
+  $('t1').textContent = CFG.EVENT.title;
+  $('t2').textContent = CFG.EVENT.subtitle;
+  $('tag').textContent = CFG.EVENT.tagline;
+  $('date').textContent = ev.date;
+  $('venue').textContent = ev.venue;
+
+  function link() {
+    let u = $('url').value.trim();
+    const src = $('src').value.trim().replace(/[^\w-]/g, '').toUpperCase();
+    if (src) u += (u.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(src);
+    return u;
+  }
+
+  function draw() {
+    const u = link();
+    const svg = qrSvg(u, 8);
+    $('qr').innerHTML = svg;
+    $('urlText').textContent = u;
+    let s = '';
+    for (let i = 0; i < 4; i++) {
+      s += '<div class="stk"><div class="t1">' + esc(CFG.EVENT.title) + '</div><div class="t2">' + esc(CFG.EVENT.subtitle) +
+        '</div><div class="call">SCAN TO REGISTER</div><div class="qr">' + svg + '</div><div class="d">' + esc(ev.date) + '</div></div>';
+    }
+    $('stickers').innerHTML = s;
+    const local = /^(https?:\/\/)?(127\.0\.0\.1|localhost)|^file:/i.test(u);
+    $('warn').style.display = local ? 'block' : 'none';
+    $('warn').textContent = 'Do not print yet: this link only works on this PC. Phones cannot open it. Open this poster page from your GitHub link instead (Stage 6).';
+    $('okmsg').style.display = local ? 'none' : 'block';
+    $('okmsg').textContent = 'Good: this is a public link. Test it: scan the QR on screen with your phone before printing.';
+  }
+
+  $('url').addEventListener('input', draw);
+  $('src').addEventListener('input', draw);
+  $('layout').addEventListener('change', () => document.body.classList.toggle('small', $('layout').value === 'small'));
+  $('print').addEventListener('click', () => window.print());
+  draw();
+})();
+</script>
+</body>
+</html>

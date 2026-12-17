@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visitor Registration – ECAM-PCR EXPO 2K26</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="brand">
+  <img id="logoL" alt="">
+  <div class="center">
+    <div class="t1" id="evTitle"></div>
+    <div class="t2" id="evSub"></div>
+    <div class="t3" id="evDate"></div>
+  </div>
+  <img id="logoR" alt="">
+</header>
+
+<main class="wrap">
+  <form class="card" id="form" novalidate>
+    <h1>ECAM-PCR EXPO 2K26<br>Visitor Registration</h1>
+    <p class="sub">Fill in your details (in English) to get your entry pass.</p>
+
+    <label for="fullName">Full Name <span class="req">*</span></label>
+    <input id="fullName" name="fullName" autocomplete="name" maxlength="100" required>
+    <div class="err" data-for="fullName"></div>
+
+    <label for="company">Company / Firm Name <span class="req">*</span></label>
+    <input id="company" name="company" autocomplete="organization" maxlength="150" required>
+    <div class="err" data-for="company"></div>
+
+    <label for="designation">Designation <span class="req">*</span></label>
+    <select id="designation" name="designation" required></select>
+    <input id="designationOther" class="hidden" placeholder="Enter your designation" maxlength="80" style="margin-top:8px">
+    <div class="err" data-for="designation"></div>
+
+    <label for="phone">Mobile Number (WhatsApp) <span class="req">*</span></label>
+    <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98765 43210" maxlength="20" required>
+    <div class="hint">10-digit mobile number. +91 is added automatically.</div>
+    <div class="err" data-for="phone"></div>
+
+    <label for="email">Email Address <span class="hint" style="display:inline">(optional)</span></label>
+    <input id="email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="150">
+    <div class="err" data-for="email"></div>
+
+    <input class="hp" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+    <button class="btn block" id="submit" type="submit">Get My Pass</button>
+    <div class="alert bad hidden" id="formError"></div>
+  </form>
+
+  <section class="card hidden" id="done">
+    <div class="alert ok center" id="doneMsg">Registration successful!</div>
+    <div class="passid" id="passId"></div>
+    <div class="qr" id="qr"></div>
+    <div class="meta" id="meta"></div>
+    <div class="stack" style="margin-top:18px">
+      <button class="btn" id="download">Download Pass (PDF)</button>
+      <a class="btn wa" id="wa" target="_blank" rel="noopener">Send Pass to my WhatsApp</a>
+    </div>
+    <p class="hint center" id="emailNote" style="margin-top:14px"></p>
+    <p class="hint center">Show this Pass ID or QR code at the registration counter to collect your badge.</p>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="common.js"></script>
+<script src="badge.js"></script>
+<script>
+(function () {
+  const { CFG, api, normalizePhone, esc, eventLine, whatsappText, whatsappLink, qrSvg, param } = App;
+  const $ = id => document.getElementById(id);
+
+  // Header branding
+  const ev = eventLine();
+  $('evTitle').textContent = CFG.EVENT.title;
+  $('evSub').textContent = CFG.EVENT.subtitle;
+  $('evDate').textContent = ev.date;
+  [['logoL', CFG.LOGOS.left], ['logoR', CFG.LOGOS.right]].forEach(([id, src]) => {
+    const img = $(id);
+    img.onerror = () => img.classList.add('missing');
+    if (src) img.src = src; else img.classList.add('missing');
+    if (CFG.LOGOS.rotate) img.style.transform = 'rotate(' + CFG.LOGOS.rotate + 'deg)';
+  });
+
+  // Designation options
+  const sel = $('designation');
+  sel.innerHTML = '<option value="">Select…</option>' +
+    CFG.DESIGNATIONS.map(d => '<option>' + esc(d) + '</option>').join('') +
+    '<option value="__other">Other</option>';
+  sel.addEventListener('change', () => {
+    $('designationOther').classList.toggle('hidden', sel.value !== '__other');
+    if (sel.value === '__other') $('designationOther').focus();
+  });
+
+  // Barcode metadata from the scanned URL
+  const code = param('code') || param('c');
+  const booth = param('booth') || param('b');
+
+  function setErr(field, msg) {
+    const el = document.querySelector('.err[data-for="' + field + '"]');
+    if (el) el.textContent = msg || '';
+    return !msg;
+  }
+
+  function collect() {
+    const designation = sel.value === '__other' ? $('designationOther').value.trim() : sel.value;
+    const data = {
+      fullName: $('fullName').value.trim(),
+      company: $('company').value.trim(),
+      designation,
+      email: $('email').value.trim(),
+      phone: $('phone').value.trim(),
+      website: $('website').value,
+      code, booth,
+    };
+    let ok = true;
+    ok = setErr('fullName', data.fullName.length < 2 ? 'Please enter your full name.' : '') && ok;
+    ok = setErr('company', !data.company ? 'Please enter your company / firm name.' : '') && ok;
+    ok = setErr('designation', !data.designation ? 'Please select your designation.' : '') && ok;
+    ok = setErr('email', data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email) ? 'Please enter a valid email address.' : '') && ok;
+    const e164 = normalizePhone(data.phone);
+    ok = setErr('phone', !e164 ? 'Please enter a valid 10-digit mobile number.' : '') && ok;
+    data.phone = e164;
+    return ok ? data : null;
+  }
+
+  let busy = false;
+  let result = null;
+
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (busy) return;
+    $('formError').classList.add('hidden');
+    const data = collect();
+    if (!data) {
+      const first = document.querySelector('.err:not(:empty)');
+      if (first) first.previousElementSibling.scrollIntoView({ block: 'center' });
+      return;
+    }
+    busy = true;
+    const btn = $('submit');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Submitting…';
+    try {
+      result = await api('register', { data });
+      showDone(result);
+    } catch (err) {
+      $('formError').textContent = err.message || 'Could not submit. Please check your connection and try again.';
+      $('formError').classList.remove('hidden');
+      btn.disabled = false;
+      btn.textContent = 'Get My Pass';
+      busy = false;
+    }
+  });
+
+  function showDone(r) {
+    const rec = r.record;
+    $('form').classList.add('hidden');
+    $('done').classList.remove('hidden');
+    $('doneMsg').textContent = r.duplicate ? 'You are already registered. Here is your pass.' : 'Registration successful!';
+    $('passId').textContent = r.passId;
+    $('qr').innerHTML = qrSvg(r.passId, 6);
+    $('meta').innerHTML = [['Name', rec.fullName], ['Company', rec.company], ['Designation', rec.designation]]
+      .map(([k, v]) => '<div><span>' + k + '</span><span>' + esc(v) + '</span></div>').join('');
+    $('wa').href = whatsappLink(rec.phone, whatsappText(Object.assign({ passId: r.passId }, rec), r.passUrl));
+    $('emailNote').textContent = r.duplicate || !rec.email ? '' : 'A confirmation email is on its way to ' + rec.email + '.';
+    window.scrollTo(0, 0);
+  }
+
+  $('download').addEventListener('click', async () => {
+    if (!result) return;
+    const doc = await Badge.makePdf([Object.assign({ passId: result.passId }, result.record)]);
+    doc.save(result.passId + '.pdf');
+  });
+})();
+</script>
+</body>
+</html>
