@@ -220,7 +220,7 @@
     doc.setFont('helvetica', 'bold');
     const nm = fit(doc, String(rec.fullName).toUpperCase(), tw, 22 * k, 11 * k, 2);
     doc.setFont('helvetica', 'normal');
-    const co = fit(doc, String(rec.company).toUpperCase(), tw, 14 * k, 8 * k, 3);
+    const co = fit(doc, String(rec.company).toUpperCase(), tw, 16.8 * k, 9.6 * k, 3);
     const ds = B.showDesignation && rec.designation ? fit(doc, String(rec.designation), tw, 11 * k, 7.5 * k, 1) : null;
     const textH = nm.lines.length * nm.size * PT * 1.15 + 2.5 * k
       + co.lines.length * co.size * PT * 1.2 + (ds ? 1.5 * k + ds.size * PT : 0);

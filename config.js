@@ -40,6 +40,7 @@ window.APP_CONFIG = {
 
   DESIGNATIONS: [
     'Company Owner',
+    'Partner',
     'Proprietor',
     'Electrical Contractor',
     'Site Engineer',
