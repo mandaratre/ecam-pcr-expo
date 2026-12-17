@@ -67,9 +67,15 @@
     return qr.createSvgTag({ cellSize: cellSize || 4, margin: 2, scalable: true });
   }
 
+  // Pass link on THIS website (keeps ?id=…&t=… from the server's link), so it is always correct.
+  function passLink(serverUrl) {
+    const q = String(serverUrl || '').split('?')[1] || '';
+    return location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '') + 'pass.html' + (q ? '?' + q : '');
+  }
+
   function param(name) {
     return new URLSearchParams(location.search).get(name) || '';
   }
 
-  window.App = { CFG, api, normalizePhone, esc, eventLine, whatsappText, whatsappLink, qrSvg, param };
+  window.App = { CFG, api, normalizePhone, esc, eventLine, whatsappText, whatsappLink, qrSvg, param, passLink };
 })();

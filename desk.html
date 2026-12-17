@@ -271,7 +271,7 @@
   };
 
   async function sendWhatsApp(rec) {
-    window.open(whatsappLink(rec.phone, whatsappText(rec, rec.passUrl)), '_blank', 'noopener');
+    window.open(whatsappLink(rec.phone, whatsappText(rec, App.passLink(rec.passUrl))), '_blank', 'noopener');
     try {
       await api('markWhatsApp', { key, ids: [rec.passId] });
       rec.whatsappStatus = 'Sent';

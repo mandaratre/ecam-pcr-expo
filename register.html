@@ -166,7 +166,7 @@
     $('qr').innerHTML = qrSvg(r.passId, 6);
     $('meta').innerHTML = [['Name', rec.fullName], ['Company', rec.company], ['Designation', rec.designation]]
       .map(([k, v]) => '<div><span>' + k + '</span><span>' + esc(v) + '</span></div>').join('');
-    $('wa').href = whatsappLink(rec.phone, whatsappText(Object.assign({ passId: r.passId }, rec), r.passUrl));
+    $('wa').href = whatsappLink(rec.phone, whatsappText(Object.assign({ passId: r.passId }, rec), App.passLink(r.passUrl)));
     $('emailNote').textContent = r.duplicate || !rec.email ? '' : 'A confirmation email is on its way to ' + rec.email + '.';
     window.scrollTo(0, 0);
   }
