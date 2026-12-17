@@ -46,6 +46,11 @@
   <h1>ECAM-PCR Counter Desk</h1>
   <p class="sub">Enter the desk access key.</p>
   <form id="loginForm">
+    <label for="deskName" style="display:block;font-weight:600;margin:4px 0 6px">This desk</label>
+    <select id="deskName" style="margin-bottom:12px">
+      <option>Desk 1</option><option>Desk 2</option><option>Desk 3</option><option>Desk 4</option>
+      <option>Desk 5</option><option>Desk 6</option>
+    </select>
     <input id="key" type="password" autocomplete="current-password" placeholder="Access key" required>
     <button class="btn block" type="submit" id="loginBtn">Sign in</button>
     <div class="alert bad hidden" id="loginErr"></div>
@@ -55,6 +60,7 @@
 <div id="app" class="hidden">
   <div class="top">
     <b>ECAM-PCR Badge Print Queue</b>
+    <span class="stats" id="deskLabel" style="background:rgba(255,255,255,.18);padding:3px 10px;border-radius:10px;opacity:1"></span>
     <span class="stats" id="stats"></span>
     <span class="spacer"></span>
     <span class="small" style="color:#cfe0ff" id="updated"></span>
@@ -100,6 +106,8 @@
   const { api, esc, whatsappText, whatsappLink } = App;
   const $ = id => document.getElementById(id);
   let key = sessionStorage.getItem('deskKey') || '';
+  let desk = localStorage.getItem('deskName') || '';
+  if (desk) $('deskName').value = desk;
   let records = [];
   const selected = new Set();
   let timer = null;
@@ -116,6 +124,7 @@
   async function showApp() {
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
+    $('deskLabel').textContent = desk;
     await load();
     scheduleRefresh();
   }
@@ -127,7 +136,9 @@
     try {
       await api('login', { key: $('key').value.trim() });
       key = $('key').value.trim();
+      desk = $('deskName').value;
       sessionStorage.setItem('deskKey', key);
+      localStorage.setItem('deskName', desk);
       showApp();
     } catch (err) {
       $('loginErr').textContent = err.message;
@@ -188,7 +199,8 @@
         '<td>' + esc(r.designation) + '</td>' +
         '<td class="mono">' + esc(r.phone) + '</td>' +
         '<td class="small">' + esc(r.timestamp) + '</td>' +
-        '<td>' + pill(r.printStatus) + (r.printCount > 1 ? ' <span class="small">×' + r.printCount + '</span>' : '') + '</td>' +
+        '<td>' + pill(r.printStatus) + (r.printCount > 1 ? ' <span class="small">×' + r.printCount + '</span>' : '') +
+          (r.printedBy ? '<div class="small">' + esc(r.printedBy) + '</div>' : '') + '</td>' +
         '<td title="' + esc(r.lastError) + '">' + pill(r.emailStatus) + '</td>' +
         '<td>' + pill(r.whatsappStatus) + '</td>' +
         '<td><div class="act"><button class="print1">Print</button><button class="wa">WhatsApp</button></div></td>' +
@@ -245,12 +257,40 @@
     // Open the window synchronously so the popup blocker allows it.
     const w = window.open('', '_blank');
     if (!w) { toast('Allow pop-ups for this page to print.', 5000); return; }
-    w.document.write('<p style="font-family:sans-serif">Preparing ' + list.length + ' badge(s)…</p>');
+    w.document.write('<p style="font-family:sans-serif">Checking and preparing ' + list.length + ' badge(s)…</p>');
     try {
+      // Check the Sheet right now: another desk may have printed these a moment ago.
+      let chk = { records: [] };
+      try { chk = await api('printCheck', { key, ids: list.map(r => r.passId) }); }
+      catch (e) { if (!/unknown action/i.test(e.message)) throw e; } // older server: skip the check
+      const done = chk.records.filter(r => r.printStatus !== 'Pending');
+      if (done.length) {
+        const names = done.map(d => {
+          const rec = list.find(x => x.passId === d.passId);
+          return '• ' + (rec ? rec.fullName : d.passId) + ' (' + d.passId + ') — printed' + (d.printedBy ? ' by ' + d.printedBy : '');
+        }).join('\n');
+        const again = confirm('ALREADY PRINTED:\n\n' + names + '\n\nOK = print these again\nCancel = skip them');
+        if (!again) {
+          const skip = new Set(done.map(d => d.passId));
+          skip.forEach(id => selected.delete(id));
+          list = list.filter(r => !skip.has(r.passId));
+          if (!list.length) { w.close(); toast('Nothing printed: already printed.'); load(); return; }
+        }
+      }
+      w.focus();
       const doc = await Badge.makePdf(list);
       doc.autoPrint();
-      w.location.href = doc.output('bloburl');
-      await api('markPrinted', { key, ids: list.map(r => r.passId) });
+      const url = String(doc.output('bloburl'));
+      const fname = (list.length === 1 ? list[0].passId : 'badges-' + list.length) + '.pdf';
+      // Show the PDF inside the new tab (navigating the tab straight to the PDF can get stuck on "Preparing").
+      w.document.open();
+      w.document.write('<!DOCTYPE html><title>Print badges</title><style>html,body{margin:0;height:100%;font-family:sans-serif}' +
+        '.b{position:fixed;top:8px;right:16px;background:#0B3D91;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-size:14px;z-index:2}' +
+        'iframe{border:0;width:100%;height:100%}</style>' +
+        '<a class="b" href="' + url + '" download="' + fname + '">Download PDF</a>' +
+        '<iframe src="' + url + '"></iframe>');
+      w.document.close();
+      await api('markPrinted', { key, ids: list.map(r => r.passId), desk });
       list.forEach(r => selected.delete(r.passId));
       toast(list.length + ' badge(s) sent to print');
       load();
