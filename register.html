@@ -146,8 +146,8 @@
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Submitting…';
     try {
-      // Busy server / weak signal: retry quietly for up to ~70 s. Safe: the same mobile always gets the same pass.
-      const waits = [2, 3, 4, 6, 8, 10, 12, 12, 12];
+      // Busy server / weak signal: retry quietly for up to ~3 min. Safe: the same mobile always gets the same pass.
+      const waits = [2, 3, 4, 6, 8, 10, 12, 15, 15, 15, 20, 20, 20, 20, 20];
       for (let i = 0; ; i++) {
         try { result = await api('register', { data }); break; }
         catch (err) {
