@@ -22,7 +22,7 @@
   .tablewrap { padding: 0 18px 40px; overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; background: #fff; margin-top: 12px; font-size: 14px; }
   th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
-  th { background: #f7f8fb; font-size: 12px; text-transform: uppercase; color: var(--muted); position: sticky; top: 63px; }
+  th { background: #f7f8fb; font-size: 12px; text-transform: uppercase; color: var(--muted); }
   tr.sel td { background: #fff8dc; }
   td input[type=checkbox], th input[type=checkbox] { width: 18px; height: 18px; }
   .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
@@ -30,6 +30,7 @@
   .s-Printed, .s-Sent { background: #e3f4e8; color: var(--ok); }
   .s-Reprinted { background: #e3ecfb; color: var(--blue); }
   .s-Failed { background: #fdecea; color: var(--bad); }
+  .s-No { background: #eceff3; color: #555; }
   .act { display: flex; gap: 6px; }
   .act button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 8px; cursor: pointer; font-size: 12px; }
   .act button.wa { border-color: #1fa855; color: #1a8a47; }
@@ -190,7 +191,7 @@
         '<td>' + pill(r.printStatus) + (r.printCount > 1 ? ' <span class="small">×' + r.printCount + '</span>' : '') + '</td>' +
         '<td title="' + esc(r.lastError) + '">' + pill(r.emailStatus) + '</td>' +
         '<td>' + pill(r.whatsappStatus) + '</td>' +
-        '<td class="act"><button class="print1">Print</button><button class="wa">WhatsApp</button></td>' +
+        '<td><div class="act"><button class="print1">Print</button><button class="wa">WhatsApp</button></div></td>' +
         '</tr>';
     }).join('');
     $('empty').classList.toggle('hidden', list.length > 0);
