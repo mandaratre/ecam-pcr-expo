@@ -165,7 +165,7 @@
 
   function scheduleRefresh() {
     clearInterval(timer);
-    if ($('auto').checked) timer = setInterval(load, 20000);
+    if ($('auto').checked) timer = setInterval(load, 30000);
   }
   $('auto').onchange = scheduleRefresh;
   $('refresh').onclick = load;

@@ -146,7 +146,17 @@
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Submitting…';
     try {
-      result = await api('register', { data });
+      // Busy server / weak signal: retry quietly for up to ~70 s. Safe: the same mobile always gets the same pass.
+      const waits = [2, 3, 4, 6, 8, 10, 12, 12, 12];
+      for (let i = 0; ; i++) {
+        try { result = await api('register', { data }); break; }
+        catch (err) {
+          const retryable = err instanceof TypeError || /busy|lock|too many|invoked|timed? ?out|try again|server error \((429|5\d\d)\)/i.test(err.message);
+          if (!retryable || i >= waits.length) throw err;
+          btn.innerHTML = '<span class="spinner"></span> Busy, please wait…';
+          await new Promise(r => setTimeout(r, (waits[i] + Math.random() * 2) * 1000));
+        }
+      }
       showDone(result);
     } catch (err) {
       $('formError').textContent = err.message || 'Could not submit. Please check your connection and try again.';
