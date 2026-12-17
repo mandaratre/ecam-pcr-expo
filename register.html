@@ -149,7 +149,11 @@
       // Busy server / weak signal: retry quietly for up to ~3 min. Safe: the same mobile always gets the same pass.
       const waits = [2, 3, 4, 6, 8, 10, 12, 15, 15, 15, 20, 20, 20, 20, 20];
       for (let i = 0; ; i++) {
-        try { result = await api('register', { data }); break; }
+        try {
+          result = await api('register', { data });
+          if (!result.passId || !result.record) throw new Error('BUSY: incomplete reply');
+          break;
+        }
         catch (err) {
           const retryable = err instanceof TypeError || /busy|lock|too many|invoked|timed? ?out|try again|server error \((429|5\d\d)\)/i.test(err.message);
           if (!retryable || i >= waits.length) throw err;

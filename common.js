@@ -14,6 +14,8 @@
     if (!res.ok) throw new Error('Server error (' + res.status + ')');
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Request failed');
+    // Under heavy load Google sometimes returns the plain "service OK" reply instead of the real answer: retry.
+    if (data.service && action !== 'ping') throw new Error('BUSY: empty reply, please try again.');
     return data;
   }
 
